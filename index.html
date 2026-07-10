@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05071a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="YXM Advantage">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2305071a'/%3E%3Cpolygon points='16,5 27,25 5,25' fill='%2300f0ff'/%3E%3Cpolygon points='16,11 23,24 9,24' fill='%23ff2e88'/%3E%3C/svg%3E">
+<title>YXM Advantage — 月新苗快跑</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* ===== 全局重置与基础 ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #05071a;
+    font-family: 'Rajdhani', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: #e8eaff;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  #game {
+    position: fixed; inset: 0; overflow: hidden;
+    cursor: pointer;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* ===== CRT 扫描线与暗角叠加（复古质感）===== */
+  .crt-overlay {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5;
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0px, rgba(0,0,0,0.16) 1px, transparent 1px, transparent 3px),
+      radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%);
+    mix-blend-mode: multiply;
+    opacity: 0.6;
+  }
+
+  /* ===== HUD ===== */
+  #hud {
+    position: absolute; top: 0; right: 0; z-index: 4;
+    padding: clamp(10px, 2.2vw, 22px) clamp(12px, 2.6vw, 28px);
+    text-align: right; pointer-events: none;
+    font-family: 'Orbitron', monospace;
+  }
+  #score {
+    font-size: clamp(20px, 3.4vw, 34px); font-weight: 900;
+    letter-spacing: 2px; color: #00f0ff;
+    text-shadow: 0 0 6px rgba(0,240,255,0.85), 0 0 18px rgba(0,240,255,0.45);
+  }
+  #hi {
+    margin-top: 4px; font-size: clamp(12px, 1.8vw, 18px); font-weight: 500;
+    letter-spacing: 1.5px; color: #ff2e88; opacity: 0.9;
+    text-shadow: 0 0 5px rgba(255,46,136,0.7);
+  }
+
+  /* ===== 通用浮层 ===== */
+  .overlay {
+    position: absolute; inset: 0; z-index: 6;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px;
+    background: radial-gradient(ellipse at center, rgba(10,10,35,0.55) 0%, rgba(5,7,26,0.88) 100%);
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+    animation: fadeIn 0.4s ease both;
+  }
+  .overlay.hidden { display: none; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ===== 开始界面 ===== */
+  #start-screen h1 {
+    font-family: 'Orbitron', monospace; font-weight: 900;
+    font-size: clamp(34px, 8vw, 76px); letter-spacing: 4px;
+    line-height: 1; margin-bottom: 6px;
+    background: linear-gradient(90deg, #00f0ff 0%, #b14aff 50%, #ff2e88 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(177,74,255,0.5));
+  }
+  #start-screen .subtitle {
+    font-size: clamp(14px, 2.4vw, 20px); letter-spacing: 8px;
+    color: #9fb4ff; margin-bottom: clamp(28px, 5vh, 50px); font-weight: 500;
+  }
+  .controls-hint {
+    display: flex; gap: clamp(16px, 4vw, 40px); flex-wrap: wrap; justify-content: center;
+    margin-bottom: clamp(28px, 5vh, 46px);
+  }
+  .ctrl {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    color: #c8d0ff; font-size: clamp(13px, 1.8vw, 16px); font-weight: 500;
+  }
+  .key {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: clamp(40px, 6vw, 56px); height: clamp(40px, 6vw, 56px);
+    padding: 0 14px; border-radius: 12px;
+    border: 2px solid rgba(0,240,255,0.55);
+    background: linear-gradient(180deg, rgba(0,240,255,0.12), rgba(0,240,255,0.02));
+    box-shadow: 0 0 12px rgba(0,240,255,0.25), inset 0 0 8px rgba(0,240,255,0.15);
+    font-family: 'Orbitron', monospace; font-weight: 700; font-size: clamp(13px, 2vw, 16px);
+    color: #00f0ff;
+  }
+  .key.mag { border-color: rgba(255,46,136,0.6); box-shadow: 0 0 12px rgba(255,46,136,0.25), inset 0 0 8px rgba(255,46,136,0.15); color: #ff7eb3; }
+  .pulse-hint {
+    font-family: 'Orbitron', monospace; font-weight: 700;
+    font-size: clamp(14px, 2.2vw, 19px); letter-spacing: 2px; color: #e8eaff;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; text-shadow: 0 0 10px rgba(0,240,255,0.6); } }
+
+  /* ===== 死亡界面 ===== */
+  #death-screen h2 {
+    font-family: 'Orbitron', monospace; font-weight: 900;
+    font-size: clamp(38px, 8.5vw, 82px); letter-spacing: 5px;
+    color: #ff2e88; line-height: 1; margin-bottom: clamp(22px, 4vh, 38px);
+    text-shadow: 0 0 12px rgba(255,46,136,0.8), 0 0 34px rgba(255,46,136,0.5);
+    animation: glitch 2.4s steps(1) infinite;
+  }
+  @keyframes glitch {
+    0%,92%,100% { transform: translate(0,0); }
+    93% { transform: translate(-3px,1px); }
+    95% { transform: translate(3px,-1px); }
+    97% { transform: translate(-1px,2px); }
+  }
+  .score-board {
+    display: flex; flex-direction: column; gap: 10px; margin-bottom: clamp(26px, 5vh, 44px);
+    min-width: min(320px, 80vw);
+  }
+  .score-row {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 24px;
+    padding: 10px 18px; border-radius: 10px;
+    background: rgba(0,240,255,0.05); border: 1px solid rgba(0,240,255,0.18);
+  }
+  .score-row.best { background: rgba(255,46,136,0.06); border-color: rgba(255,46,136,0.25); }
+  .score-row .label { font-size: clamp(13px, 2vw, 16px); letter-spacing: 1px; color: #9fb4ff; font-weight: 500; }
+  .score-row .val { font-family: 'Orbitron', monospace; font-weight: 700; font-size: clamp(22px, 4vw, 32px); color: #00f0ff; }
+  .score-row.best .val { color: #ff7eb3; }
+  #restart-btn {
+    font-family: 'Orbitron', monospace; font-weight: 700;
+    font-size: clamp(16px, 2.6vw, 20px); letter-spacing: 2px;
+    color: #05071a; cursor: pointer;
+    padding: clamp(14px, 2.4vh, 18px) clamp(34px, 6vw, 56px);
+    border: none; border-radius: 14px;
+    background: linear-gradient(135deg, #00f0ff 0%, #b14aff 100%);
+    box-shadow: 0 0 20px rgba(0,240,255,0.5), 0 6px 24px rgba(177,74,255,0.4);
+    transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    -webkit-touch-callout: none;
+  }
+  #restart-btn:hover { transform: translateY(-2px) scale(1.03); filter: brightness(1.1); box-shadow: 0 0 28px rgba(0,240,255,0.7), 0 8px 30px rgba(177,74,255,0.55); }
+  #restart-btn:active { transform: translateY(1px) scale(0.99); }
+  .death-hint {
+    margin-top: 16px; font-size: clamp(12px, 1.8vw, 15px); color: #7a86c8; letter-spacing: 1px;
+  }
+  .new-record {
+    display: none; margin-bottom: 14px; font-family: 'Orbitron', monospace; font-weight: 700;
+    font-size: clamp(14px, 2.4vw, 18px); letter-spacing: 3px; color: #ffd84a;
+    text-shadow: 0 0 10px rgba(255,216,74,0.7);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  .new-record.show { display: block; }
+
+  /* ===== 加载提示 ===== */
+  #loader {
+    position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: #05071a; color: #00f0ff; font-family: 'Orbitron', monospace; letter-spacing: 3px;
+    font-size: 16px; transition: opacity 0.4s ease;
+  }
+  #loader.hide { opacity: 0; pointer-events: none; }
+
+  /* ===== 音乐开关 ===== */
+  .bgm-btn {
+    position: absolute; top: clamp(10px, 2.2vw, 20px); left: clamp(10px, 2.2vw, 20px);
+    z-index: 7; width: clamp(38px, 5vw, 48px); height: clamp(38px, 5vw, 48px);
+    border-radius: 12px; border: 1.5px solid rgba(0,240,255,0.45);
+    background: rgba(0,240,255,0.08); backdrop-filter: blur(4px);
+    color: #00f0ff; font-size: clamp(18px, 2.6vw, 24px); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 10px rgba(0,240,255,0.2); transition: transform 0.12s, box-shadow 0.12s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bgm-btn:hover { transform: scale(1.08); box-shadow: 0 0 16px rgba(0,240,255,0.4); }
+  .bgm-btn:active { transform: scale(0.95); }
+
+  /* ===== 开始界面辅助提示 ===== */
+  .bgm-hint, .mobile-hint {
+    font-size: clamp(11px, 1.6vw, 14px); letter-spacing: 0.5px; color: #7a86c8;
+    margin-top: 10px; opacity: 0.85;
+  }
+  .mobile-hint { display: none; }
+
+  /* ===== 横屏强制提示（仅平板竖屏时显示；手机允许横竖屏自由切换）===== */
+  .rotate-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; text-align: center; padding: 30px;
+    background: radial-gradient(ellipse at center, #0a0e2a 0%, #05071a 100%);
+  }
+  .rotate-overlay .rotate-icon {
+    font-size: 64px; animation: rotateHint 2.2s ease-in-out infinite;
+  }
+  .rotate-overlay .rotate-title {
+    font-family: 'Orbitron', monospace; font-weight: 700;
+    font-size: clamp(22px, 5vw, 32px); letter-spacing: 3px; color: #00f0ff;
+    text-shadow: 0 0 12px rgba(0,240,255,0.6);
+  }
+  .rotate-overlay .rotate-sub {
+    font-size: clamp(13px, 2.4vw, 17px); color: #9fb4ff; letter-spacing: 1px;
+  }
+  @keyframes rotateHint {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(-90deg); }
+  }
+
+  @media (max-width: 600px) {
+    .controls-hint { gap: 14px; }
+    #start-screen .subtitle { letter-spacing: 5px; }
+    .mobile-hint { display: block; }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="canvas"></canvas>
+  <div class="crt-overlay"></div>
+
+  <!-- 音乐开关 -->
+  <button id="bgm-btn" class="bgm-btn" aria-label="静音">🎵</button>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="score">00000</div>
+    <div id="hi">HI 00000</div>
+  </div>
+
+  <!-- 开始界面 -->
+  <div id="start-screen" class="overlay">
+    <h1>YXM ADVANTAGE</h1>
+    <p class="subtitle">月新苗快跑</p>
+    <div class="controls-hint">
+      <div class="ctrl"><span class="key">SPACE</span><span>跳跃</span></div>
+      <div class="ctrl"><span class="key mag">↓</span><span>下蹲</span></div>
+      <div class="ctrl"><span class="key">TAP</span><span>跳跃 / 上滑</span></div>
+      <div class="ctrl"><span class="key mag">SWIPE↓</span><span>下蹲</span></div>
+    </div>
+    <p class="pulse-hint">按 空格 / 点击屏幕 开始</p>
+    <p class="bgm-hint">🎵 背景音乐：放入 bgm.mp3 可替换默认配乐 · 右上角可静音</p>
+    <p class="mobile-hint">📱 横屏视野更广，竖屏同样可游玩</p>
+  </div>
+
+  <!-- 死亡界面 -->
+  <div id="death-screen" class="overlay hidden">
+    <h2>GAME OVER</h2>
+    <div class="new-record" id="new-record">★ NEW RECORD ★</div>
+    <div class="score-board">
+      <div class="score-row"><span class="label">本局得分</span><span class="val" id="final-score">0</span></div>
+      <div class="score-row best"><span class="label">最高纪录</span><span class="val" id="best-score">0</span></div>
+    </div>
+    <button id="restart-btn">重新开始</button>
+    <p class="death-hint">点击按钮或触摸屏幕以开始新一轮</p>
+  </div>
+
+  <!-- 横屏提示（仅平板竖屏时显示；手机不显示，允许自由方向） -->
+  <div id="rotate-overlay" class="rotate-overlay">
+    <div class="rotate-icon">📱</div>
+    <p class="rotate-title">请横屏游玩</p>
+    <p class="rotate-sub">旋转设备至横向以获得最佳体验</p>
+  </div>
+
+  <div id="loader">LOADING…</div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  /* ============================================================
+     YXM Advantage — 横版跳跃跑酷游戏
+     原生 HTML5 Canvas + Web Audio，单文件零依赖，跨平台运行
+     ============================================================ */
+
+  // ---------- DOM 引用 ----------
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const $score = document.getElementById('score');
+  const $hi = document.getElementById('hi');
+  const $startScreen = document.getElementById('start-screen');
+  const $deathScreen = document.getElementById('death-screen');
+  const $finalScore = document.getElementById('final-score');
+  const $bestScore = document.getElementById('best-score');
+  const $restartBtn = document.getElementById('restart-btn');
+  const $newRecord = document.getElementById('new-record');
+  const $loader = document.getElementById('loader');
+  const $rotateOverlay = document.getElementById('rotate-overlay');
+
+  // ---------- 设备类型检测 ----------
+  // 手机：允许自由选择横屏 / 竖屏（不强制、不锁定方向）
+  // 平板：保留原有"横屏优先"逻辑（竖屏时提示旋转 + 尝试锁定横屏）
+  // 桌面：不锁定方向
+  function isTouchDevice() {
+    return window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
+  }
+  function isPhone() {
+    // 优先用 UA 判定（手机 UA 通常含 Mobi/Mobile；平板通常不含）
+    if (/Mobi|Mobile|iPhone|Windows Phone|Android.*Mobile/i.test(navigator.userAgent)) return true;
+    // UA 不明确时：触摸设备 + 短边较小 → 视为手机
+    const minSide = Math.min(window.innerWidth, window.innerHeight);
+    if (isTouchDevice() && minSide < 600) return true;
+    return false;
+  }
+  function isTablet() {
+    // 触摸设备且不是手机 → 平板（保留原有强制横屏逻辑）
+    return isTouchDevice() && !isPhone();
+  }
+
+  // ---------- 方向检测（仅平板竖屏时提示旋转；手机自由切换横竖屏）----------
+  function checkOrientation() {
+    const portrait = window.innerHeight > window.innerWidth;
+    // 仅平板在竖屏时显示旋转提示；手机与桌面均不限制方向
+    const showRotate = isTablet() && portrait;
+    if ($rotateOverlay) $rotateOverlay.style.display = showRotate ? 'flex' : 'none';
+  }
+  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('orientationchange', () => setTimeout(checkOrientation, 100));
+  checkOrientation();
+
+  // ---------- 平板自动横屏锁定（手机不锁定，尊重用户方向偏好）----------
+  // 仅对平板设备尝试通过 Fullscreen API + screen.orientation.lock 强制横屏
+  // 兼容性：Android Chrome 支持自动锁定；iOS Safari 不支持 orientation.lock，回退到 overlay 提示
+  let landscapeLocked = false;
+  async function tryLockLandscape() {
+    if (landscapeLocked) return;
+    if (!isTablet()) return; // 手机 / 桌面均不锁定方向，由用户自由选择
+    try {
+      const el = document.documentElement;
+      // 部分浏览器要求全屏状态才能锁定方向
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        try { await el.requestFullscreen(); } catch (e) {}
+      }
+      // 尝试锁定横屏
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        try {
+          await screen.orientation.lock('landscape');
+          landscapeLocked = true;
+        } catch (e) {
+          // iOS 或用户拒绝全屏时会失败，依赖 overlay 提示
+        }
+      }
+    } catch (e) {}
+  }
+  // 退出全屏时重置标志（用户手动退出全屏后允许再次锁定）
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) landscapeLocked = false;
+  });
+
+  // ---------- 画布与视口 ----------
+  let W = 0, H = 0, dpr = 1;
+  let groundY = 0;          // 地面 y 坐标
+  let playerH = 0, playerW = 0; // 主角尺寸（CSS px）
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    groundY = H * 0.80;
+    playerH = Math.max(40, H * 0.17);
+    // 竖屏窄视口下限制角色最大尺寸，避免在窄屏手机上占据过宽比例；
+    // 横屏（W 较大）时该上限不生效，保持原有显示逻辑不变
+    playerH = Math.min(playerH, W * 0.32);
+    playerW = playerH * (500 / 510); // 保持 GIF 原始宽高比
+    buildStars();
+    buildMountains();
+  }
+
+  // ---------- 素材加载 ----------
+  // 角色：使用抠图后的透明 PNG（避免 GIF 白底在深色背景上显示为方块）
+  const playerImg = new Image();
+  let imgReady = false;
+  playerImg.onload = () => { imgReady = true; };
+  playerImg.onerror = () => { imgReady = false; };
+  playerImg.src = 'yuexinmiao.png';
+  // 第 4 类障碍物：指定图片资源
+  const obImg4 = new Image();
+  let obImg4Ready = false;
+  obImg4.onload = () => { obImg4Ready = true; };
+  obImg4.onerror = () => { obImg4Ready = false; };
+  obImg4.src = 'obstacle4.webp';
+
+  // 音效（HTML5 Audio，file:// 与 http 均可靠）
+  const jumpSfx = new Audio('jump.m4a');
+  const dieSfx = new Audio('die.m4a');
+  jumpSfx.preload = 'auto'; dieSfx.preload = 'auto';
+  function playSfx(a) {
+    try { a.currentTime = 0; a.play().catch(() => {}); } catch (e) {}
+  }
+
+  // ---------- 背景音乐系统 ----------
+  // 优先使用用户放入的 bgm.mp3；否则用 Web Audio 生成式 funk/disco 循环（原创配乐）
+  let bgmAudio = null, bgmAudioReady = false;
+  let actx = null, bgmStarted = false, bgmMuted = false;
+  let bgmTimer = null, bgmStep = 0, bgmNextTime = 0;
+  const $bgmBtn = document.getElementById('bgm-btn');
+  // BGM 文件懒检测：首次播放时尝试 bgm.mp3，失败则永久回退生成式（避免重复 404）
+  let bgmFileTried = false;
+  function ensureActx() {
+    if (!actx) {
+      try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+    }
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+    return actx;
+  }
+  // 原创 funk 循环：A 小调 16 步序列
+  const BASS = [33, 0, 33, 0, 40, 0, 33, 0, 36, 0, 33, 0, 31, 0, 28, 0];
+  const LEAD = [0, 0, 69, 0, 0, 72, 0, 67, 0, 0, 69, 0, 64, 0, 0, 0];
+  const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function playBassNote(freq, time, dur) {
+    const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(freq, time);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(760, time); f.Q.value = 7;
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(0.20, time + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+    o.connect(f); f.connect(g); g.connect(actx.destination);
+    o.start(time); o.stop(time + dur + 0.02);
+  }
+  function playLead(freq, time, dur) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(freq, time);
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(0.07, time + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(time); o.stop(time + dur + 0.02);
+  }
+  function playKick(time) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(140, time);
+    o.frequency.exponentialRampToValueAtTime(45, time + 0.12);
+    g.gain.setValueAtTime(0.45, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+    o.connect(g); g.connect(actx.destination);
+    o.start(time); o.stop(time + 0.18);
+  }
+  function playHat(time) {
+    const buf = actx.createBuffer(1, Math.floor(actx.sampleRate * 0.05), actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = actx.createBufferSource(); src.buffer = buf;
+    const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.10, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+    src.connect(f); f.connect(g); g.connect(actx.destination);
+    src.start(time); src.stop(time + 0.05);
+  }
+  const BPM = 118, STEP_DUR = 60 / BPM / 4;
+  function scheduleBgm() {
+    if (!actx || bgmMuted || !bgmStarted) return;
+    const now = actx.currentTime;
+    while (bgmNextTime < now + 0.3) {
+      const step = bgmStep % 16;
+      const bn = BASS[step];
+      if (bn) playBassNote(midiHz(bn - 24), bgmNextTime, STEP_DUR * 1.5);
+      const ln = LEAD[step];
+      if (ln) playLead(midiHz(ln), bgmNextTime, STEP_DUR * 1.2);
+      if (step % 4 === 0) playKick(bgmNextTime);
+      if (step % 2 === 1) playHat(bgmNextTime);
+      bgmNextTime += STEP_DUR;
+      bgmStep++;
+    }
+    bgmTimer = setTimeout(scheduleBgm, 55);
+  }
+  function startBgm() {
+    if (bgmStarted) return;
+    bgmStarted = true;
+    if (!bgmFileTried) {
+      // 首次：尝试播放 bgm.mp3，失败则永久回退生成式
+      bgmFileTried = true;
+      if (!bgmAudio) {
+        bgmAudio = new Audio('bgm.mp3');
+        bgmAudio.loop = true;
+        bgmAudio.volume = 0.42;
+        bgmAudio.preload = 'none';
+      }
+      bgmAudio.play().then(() => {
+        bgmAudioReady = true;
+        if (bgmMuted) bgmAudio.pause();
+      }).catch(() => {
+        bgmAudioReady = false;
+        startGenBgm();
+      });
+    } else if (bgmAudioReady && bgmAudio && !bgmMuted) {
+      try { bgmAudio.currentTime = 0; bgmAudio.play().catch(() => startGenBgm()); }
+      catch (e) { startGenBgm(); }
+    } else { startGenBgm(); }
+  }
+  function startGenBgm() {
+    const a = ensureActx();
+    if (!a || bgmMuted) return;
+    bgmNextTime = a.currentTime + 0.05;
+    bgmStep = 0;
+    scheduleBgm();
+  }
+  function stopBgm() {
+    bgmStarted = false;
+    if (bgmTimer) { clearTimeout(bgmTimer); bgmTimer = null; }
+    if (bgmAudio) { try { bgmAudio.pause(); } catch (e) {} }
+  }
+  function toggleMute() {
+    bgmMuted = !bgmMuted;
+    if (bgmAudio) bgmAudio.muted = bgmMuted;
+    if ($bgmBtn) $bgmBtn.textContent = bgmMuted ? '🔇' : '🎵';
+    if (bgmMuted) {
+      if (bgmTimer) { clearTimeout(bgmTimer); bgmTimer = null; }
+    } else if (bgmStarted) {
+      if (bgmAudioReady && bgmAudio) { bgmAudio.play().catch(() => startGenBgm()); }
+      else { startGenBgm(); }
+    }
+  }
+  if ($bgmBtn) $bgmBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
+
+  // ---------- 游戏状态 ----------
+  const STATE = { READY: 'ready', RUNNING: 'running', DEAD: 'dead' };
+  let state = STATE.READY;
+  let score = 0, hiScore = 0, distance = 0;
+  let speed = 0, baseSpeed = 0;
+  let darkness = 0;       // 0=白天, 1=夜晚
+  let shakeTime = 0, shakeMag = 0;
+  let inputLockedUntil = 0; // 死亡后短暂锁定输入，避免误触重启
+  const CYCLE = 500;      // 日夜循环周期（分数）
+
+  // 读取最高分
+  try { hiScore = parseInt(localStorage.getItem('yxm_hi') || '0', 10) || 0; } catch (e) {}
+  $hi.textContent = 'HI ' + String(hiScore).padStart(5, '0');
+
+  // ---------- 主角 ----------
+  const player = {
+    x: 0, y: 0, vy: 0,
+    onGround: true,
+    ducking: false,
+    runTime: 0,
+  };
+  // 物理参数（按 H 归一化，resize 时重算）
+  let gravity = 0, jumpV = 0, fastFallG = 0;
+  function computePhysics() {
+    gravity = 2.6 * H;
+    jumpV = 1.05 * H;        // 跳跃高度 ≈ 0.21H
+    fastFallG = gravity * 2.2;
+  }
+
+  // ---------- 障碍物 ----------
+  // 四类地面障碍：树木 / 墙壁 / 汽车 / 指定图片资源
+  let obstacles = [];
+  let spawnAcc = 0;        // 距离累积
+  let nextSpawn = 0;
+  const OB_TYPES = ['tree', 'wall', 'car', 'img'];
+
+  function spawnObstacle() {
+    // 高分时偶尔生成双障碍（增加挑战）
+    const count = Math.random() < 0.24 && score > 140 ? 2 : 1;
+    let cx = W + 30;
+    for (let i = 0; i < count; i++) {
+      const type = OB_TYPES[Math.floor(Math.random() * OB_TYPES.length)];
+      let w, h;
+      if (type === 'tree') { h = H * (0.18 + Math.random() * 0.06); w = h * 0.46; }
+      else if (type === 'wall') { h = H * (0.13 + Math.random() * 0.04); w = H * (0.10 + Math.random() * 0.05); }
+      else if (type === 'car') { h = H * (0.11 + Math.random() * 0.03); w = h * 2.0; }
+      else { h = H * 0.17; w = h * (581 / 505); } // webp 原始比例
+      obstacles.push({ type, x: cx, y: groundY, w: w, h: h, passed: false, seed: Math.random() });
+      cx += w + H * 0.04;
+    }
+  }
+
+  function planNextSpawn() {
+    const airtime = (2 * jumpV) / gravity;
+    const jumpDist = speed * airtime;
+    const minGap = Math.max(jumpDist * 1.85, W * 0.34);
+    const maxGap = minGap + W * 0.55;
+    nextSpawn = minGap + Math.random() * (maxGap - minGap);
+  }
+
+  // ---------- 粒子 ----------
+  let particles = [];
+  function addParticle(x, y, vx, vy, life, size, color) {
+    particles.push({ x, y, vx, vy, life, max: life, size, color });
+  }
+  function spawnDust(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      addParticle(x, y, (Math.random() - 0.5) * 120 - 30, -Math.random() * 90,
+        0.4 + Math.random() * 0.3, 2 + Math.random() * 3, 'rgba(0,240,255,0.6)');
+    }
+  }
+  function spawnDeathBurst(x, y) {
+    const colors = ['#00f0ff', '#ff2e88', '#b14aff', '#ffd84a'];
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 120 + Math.random() * 360;
+      addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp - 60,
+        0.7 + Math.random() * 0.7, 2 + Math.random() * 4, colors[i % colors.length]);
+    }
+  }
+
+  // ---------- 背景：星空与远山 ----------
+  let stars = [];
+  function buildStars() {
+    stars = [];
+    const n = Math.floor(W * H / 12000);
+    for (let i = 0; i < n; i++) {
+      stars.push({
+        x: Math.random() * W, y: Math.random() * groundY * 0.72,
+        r: Math.random() * 1.4 + 0.3, ph: Math.random() * Math.PI * 2,
+        sp: 0.5 + Math.random() * 1.5,
+      });
+    }
+  }
+  // 两层视差远山：离散三角峰，滚动循环（避免多边形自相交）
+  let mountainsFar = [], mountainsNear = [];
+  function buildMountains() {
+    const span = W * 1.2;
+    const mk = (count, hMin, hMax, wMin, wMax) => {
+      const arr = [];
+      for (let i = 0; i < count; i++) {
+        arr.push({
+          x: (i / count) * span + (Math.random() - 0.5) * (span / count) * 0.6,
+          h: lerp(hMin, hMax, Math.random()),
+          w: lerp(wMin, wMax, Math.random()),
+        });
+      }
+      return arr;
+    };
+    mountainsFar = mk(7, H * 0.10, H * 0.22, W * 0.20, W * 0.34);
+    mountainsNear = mk(9, H * 0.15, H * 0.32, W * 0.13, W * 0.24);
+  }
+  let mtnFarOff = 0, mtnNearOff = 0, groundOff = 0;
+
+  // ---------- 颜色工具 ----------
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function lerpColor(c1, c2, t) {
+    return [Math.round(lerp(c1[0], c2[0], t)), Math.round(lerp(c1[1], c2[1], t)), Math.round(lerp(c1[2], c2[2], t))];
+  }
+  function rgb(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
+  // 日夜调色板
+  const PAL = {
+    day:   { top:[42,26,94], mid:[94,42,122], hor:[176,74,138], glow:[255,126,157], mtnFar:[70,52,120], mtnNear:[40,28,82], ground:[16,12,42], groundLine:[120,90,200] },
+    night: { top:[5,7,26],   mid:[22,11,54],  hor:[58,16,86],   glow:[120,30,92],   mtnFar:[28,20,60],  mtnNear:[14,10,38],  ground:[7,6,24],   groundLine:[0,240,255] },
+  };
+  function pal() {
+    const d = darkness;
+    return {
+      top: lerpColor(PAL.day.top, PAL.night.top, d),
+      mid: lerpColor(PAL.day.mid, PAL.night.mid, d),
+      hor: lerpColor(PAL.day.hor, PAL.night.hor, d),
+      glow: lerpColor(PAL.day.glow, PAL.night.glow, d),
+      mtnFar: lerpColor(PAL.day.mtnFar, PAL.night.mtnFar, d),
+      mtnNear: lerpColor(PAL.day.mtnNear, PAL.night.mtnNear, d),
+      ground: lerpColor(PAL.day.ground, PAL.night.ground, d),
+      groundLine: lerpColor(PAL.day.groundLine, PAL.night.groundLine, d),
+    };
+  }
+
+  // ---------- 输入处理 ----------
+  function jump() {
+    if (state === STATE.READY) { startGame(); return; }
+    if (state === STATE.RUNNING && player.onGround && !player.ducking) {
+      player.vy = -jumpV;
+      player.onGround = false;
+      playSfx(jumpSfx);
+      spawnDust(player.x + playerW * 0.5, groundY, 6);
+    }
+  }
+  function setDuck(on) {
+    if (state !== STATE.RUNNING) return;
+    if (on && !player.onGround) {
+      // 空中下蹲 = 快速下落
+      if (player.vy < fastFallG * 0.3) player.vy = Math.max(player.vy, fastFallG * 0.4);
+      player.ducking = true;
+    } else {
+      player.ducking = on && player.onGround;
+    }
+  }
+  function handleAction() {
+    if (state === STATE.READY) { jump(); }
+    else if (state === STATE.RUNNING) { jump(); }
+    else if (state === STATE.DEAD) { if (performance.now() > inputLockedUntil) restart(); }
+  }
+
+  // 键盘
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.key === ' ') {
+      e.preventDefault(); jump();
+    } else if (e.code === 'ArrowDown') {
+      e.preventDefault(); setDuck(true);
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowDown') setDuck(false);
+  });
+
+  // 鼠标（桌面）
+  document.getElementById('game').addEventListener('mousedown', (e) => {
+    if (e.target === $restartBtn) return; // 按钮自身处理
+    handleAction();
+  });
+  $restartBtn.addEventListener('click', (e) => { e.stopPropagation(); if (performance.now() > inputLockedUntil) restart(); });
+
+  // 触摸（移动端）：tap=跳跃, 下滑=下蹲
+  let touchStartY = 0, touchSwiped = false, touchActive = false;
+  const gameEl = document.getElementById('game');
+  gameEl.addEventListener('touchstart', (e) => {
+    if (e.target === $restartBtn) return;
+    e.preventDefault();
+    touchStartY = e.touches[0].clientY;
+    touchSwiped = false; touchActive = true;
+  }, { passive: false });
+  gameEl.addEventListener('touchmove', (e) => {
+    if (!touchActive) return;
+    e.preventDefault();
+    const dy = e.touches[0].clientY - touchStartY;
+    if (dy > 26) { setDuck(true); touchSwiped = true; }
+  }, { passive: false });
+  gameEl.addEventListener('touchend', (e) => {
+    if (!touchActive) return;
+    e.preventDefault();
+    if (!touchSwiped) handleAction();
+    setDuck(false); touchActive = false;
+  }, { passive: false });
+  // 阻止长按菜单
+  gameEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- 状态转换 ----------
+  function startGame() {
+    state = STATE.RUNNING;
+    $startScreen.classList.add('hidden');
+    $deathScreen.classList.add('hidden');
+    resetWorld();
+    startBgm(); // 开始播放背景音乐
+    tryLockLandscape(); // 平板自动锁定横屏（手机不锁定，自由选择方向）
+  }
+  function resetWorld() {
+    score = 0; distance = 0; obstacles = []; particles = [];
+    spawnAcc = 0; nextSpawn = W * 0.55;
+    player.x = Math.max(W * 0.14, 60);
+    player.y = groundY - playerH; player.vy = 0; player.onGround = true;
+    player.ducking = false; player.runTime = 0;
+    darkness = 0; shakeTime = 0;
+    computePhysics();
+    baseSpeed = Math.max(220, 0.6 * W);
+    speed = baseSpeed;
+    planNextSpawn();
+  }
+  function die() {
+    if (state === STATE.DEAD) return;
+    state = STATE.DEAD;
+    playSfx(dieSfx);
+    stopBgm(); // 停止背景音乐
+    shakeTime = 0.45; shakeMag = 14;
+    spawnDeathBurst(player.x + playerW * 0.5, player.y + playerH * 0.5);
+    const finalScore = Math.floor(score);
+    const isRecord = finalScore > hiScore;
+    if (isRecord) {
+      hiScore = finalScore;
+      try { localStorage.setItem('yxm_hi', String(hiScore)); } catch (e) {}
+    }
+    $finalScore.textContent = String(finalScore).padStart(5, '0');
+    $bestScore.textContent = String(hiScore).padStart(5, '0');
+    $hi.textContent = 'HI ' + String(hiScore).padStart(5, '0');
+    $newRecord.classList.toggle('show', isRecord);
+    inputLockedUntil = performance.now() + 350;
+    // 略延迟显示死亡界面，让爆炸特效先呈现
+    setTimeout(() => { if (state === STATE.DEAD) $deathScreen.classList.remove('hidden'); }, 480);
+  }
+  function restart() {
+    $deathScreen.classList.add('hidden');
+    $startScreen.classList.add('hidden');
+    state = STATE.RUNNING;
+    resetWorld();
+    startBgm(); // 重新播放背景音乐（修复重玩无BGM的bug）
+    tryLockLandscape(); // 确保平板横屏锁定（手机不锁定；用户可能在死亡期间退出全屏）
+  }
+
+  // ---------- 更新逻辑 ----------
+  function update(dt) {
+    // 背景滚动（READY 时也轻微滚动以显活力）
+    const worldSpeed = state === STATE.RUNNING ? speed : (state === STATE.READY ? baseSpeed * 0.15 : 0);
+    mtnFarOff = (mtnFarOff + worldSpeed * 0.08 * dt) % (W * 1.2);
+    mtnNearOff = (mtnNearOff + worldSpeed * 0.22 * dt) % (W * 1.2);
+    groundOff = (groundOff + worldSpeed * dt);
+
+    if (state === STATE.RUNNING) {
+      // 计分与提速
+      score += dt * 10;
+      const t = Math.min(score / 2500, 1);
+      speed = baseSpeed * (1 + t * 1.3);
+      distance += speed * dt;
+
+      // 日夜循环
+      const phase = (score % CYCLE) / CYCLE;
+      darkness = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
+
+      // 主角物理
+      player.runTime += dt;
+      if (!player.onGround) {
+        const g = player.ducking ? fastFallG : gravity;
+        player.vy += g * dt;
+        player.y += player.vy * dt;
+        if (player.y >= groundY - playerH) {
+          player.y = groundY - playerH;
+          player.vy = 0; player.onGround = true;
+          spawnDust(player.x + playerW * 0.5, groundY, 7);
+        }
+      } else if (player.ducking) {
+        // 蹲伏时锁定在地面
+        player.y = groundY - playerH;
+      }
+
+      // 障碍生成
+      spawnAcc += speed * dt;
+      if (spawnAcc >= nextSpawn) {
+        spawnAcc = 0;
+        spawnObstacle();
+        planNextSpawn();
+      }
+      // 障碍移动与碰撞
+      const inset = playerW * 0.16;
+      const phb = { x: player.x + inset, y: player.y + inset, w: playerW - inset * 2, h: playerH - inset * 2 };
+      if (player.ducking) {
+        const dh = playerH * 0.58;
+        phb.h = dh - inset; phb.y = groundY - dh + inset;
+      }
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i];
+        o.x -= speed * dt;
+        // 碰撞 AABB（所有障碍均为地面型，占据 y-h ~ y）
+        const ox = o.x + o.w * 0.12, oy = o.y - o.h + o.h * 0.12;
+        const ow = o.w * 0.76, oh = o.h * 0.76;
+        if (phb.x < ox + ow && phb.x + phb.w > ox && phb.y < oy + oh && phb.y + phb.h > oy) {
+          die();
+          break;
+        }
+        if (!o.passed && o.x + o.w < player.x) { o.passed = true; }
+        if (o.x + o.w < -40) obstacles.splice(i, 1);
+      }
+
+      // 实时分数显示
+      $score.textContent = String(Math.floor(score)).padStart(5, '0');
+    }
+
+    if (state === STATE.DEAD) {
+      // 死亡后主角继续受重力下落（若在空中）
+      if (!player.onGround) {
+        player.vy += gravity * dt;
+        player.y += player.vy * dt;
+        if (player.y >= groundY - playerH) { player.y = groundY - playerH; player.vy = 0; player.onGround = true; }
+      }
+    }
+
+    // 粒子更新
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vy += 320 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+
+    // 屏幕震动衰减
+    if (shakeTime > 0) shakeTime -= dt;
+  }
+
+  // ---------- 渲染 ----------
+  function drawSky(p) {
+    const g = ctx.createLinearGradient(0, 0, 0, groundY);
+    g.addColorStop(0, rgb(p.top));
+    g.addColorStop(0.55, rgb(p.mid));
+    g.addColorStop(0.92, rgb(p.hor));
+    g.addColorStop(1, rgb(p.glow));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, groundY + 2);
+    // 地平线辉光
+    const gg = ctx.createRadialGradient(W * 0.5, groundY, 0, W * 0.5, groundY, W * 0.6);
+    gg.addColorStop(0, 'rgba(' + p.glow.join(',') + ',0.35)');
+    gg.addColorStop(1, 'rgba(' + p.glow.join(',') + ',0)');
+    ctx.fillStyle = gg;
+    ctx.fillRect(0, groundY - H * 0.25, W, H * 0.3);
+  }
+  function drawStars(time) {
+    if (darkness < 0.05) return;
+    ctx.save();
+    for (const s of stars) {
+      const tw = 0.5 + 0.5 * Math.sin(time * s.sp + s.ph);
+      ctx.globalAlpha = darkness * (0.4 + tw * 0.6);
+      ctx.fillStyle = '#e8eaff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawMountainLayer(peaks, off, color, baseY) {
+    const span = W * 1.2;
+    ctx.save();
+    ctx.fillStyle = color;
+    for (const pk of peaks) {
+      // 三段平铺（-1/0/+1 偏移）确保任意滚动位置都覆盖全屏
+      for (let shift = -1; shift <= 1; shift++) {
+        const x = pk.x - off + shift * span;
+        if (x + pk.w < -2 || x > W + 2) continue;
+        ctx.beginPath();
+        ctx.moveTo(x, baseY);
+        ctx.lineTo(x + pk.w * 0.5, baseY - pk.h);
+        ctx.lineTo(x + pk.w, baseY);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  function drawGround(p) {
+    // 地面填充
+    ctx.fillStyle = rgb(p.ground);
+    ctx.fillRect(0, groundY, W, H - groundY);
+    // 发光顶线
+    ctx.save();
+    ctx.shadowColor = rgb(p.groundLine);
+    ctx.shadowBlur = 16;
+    ctx.strokeStyle = rgb(p.groundLine);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(W, groundY);
+    ctx.stroke();
+    ctx.restore();
+    // 地面纹理刻度（滚动）
+    ctx.save();
+    ctx.strokeStyle = 'rgba(' + p.groundLine.join(',') + ',0.25)';
+    ctx.lineWidth = 2;
+    const step = 46;
+    const off = groundOff % step;
+    for (let x = -off; x < W; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, groundY + 8);
+      ctx.lineTo(x + 16, groundY + 8);
+      ctx.stroke();
+    }
+    // 第二排稀疏刻度
+    ctx.strokeStyle = 'rgba(' + p.groundLine.join(',') + ',0.12)';
+    for (let x = -((groundOff * 0.6) % (step * 2)); x < W; x += step * 2) {
+      ctx.beginPath();
+      ctx.moveTo(x, groundY + 26);
+      ctx.lineTo(x + 22, groundY + 26);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawObstacles(p, time) {
+    for (const o of obstacles) {
+      if (o.type === 'tree') drawTree(o, p);
+      else if (o.type === 'wall') drawWall(o, p);
+      else if (o.type === 'car') drawCar(o, p);
+      else drawObImg(o, p);
+    }
+  }
+  // 圆角矩形辅助
+  function roundRect(c, x, y, w, h, r) {
+    r = Math.min(r, w * 0.5, h * 0.5);
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+  // 树木：霓虹松树
+  function drawTree(o, p) {
+    const x = o.x, baseY = o.y, w = o.w, h = o.h;
+    ctx.save();
+    ctx.translate(x, baseY);
+    // 树干
+    const trunkW = w * 0.22, trunkH = h * 0.22;
+    ctx.fillStyle = '#3a2418';
+    ctx.shadowColor = '#ff7e3e'; ctx.shadowBlur = 10;
+    ctx.fillRect(w * 0.5 - trunkW * 0.5, -trunkH, trunkW, trunkH);
+    // 树冠：三层三角
+    ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 14;
+    const layers = 3;
+    for (let i = 0; i < layers; i++) {
+      const ly = -trunkH - (h - trunkH) * ((i + 1) / layers);
+      const lh = (h - trunkH) / layers * 1.18;
+      const lw = w * (1 - i * 0.18);
+      const g = ctx.createLinearGradient(0, ly, 0, ly + lh);
+      g.addColorStop(0, '#1aff9c');
+      g.addColorStop(1, '#0a6a42');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, ly);
+      ctx.lineTo(w * 0.5 + lw * 0.5, ly + lh);
+      ctx.lineTo(w * 0.5 - lw * 0.5, ly + lh);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 墙壁：霓虹砖墙
+  function drawWall(o, p) {
+    const x = o.x, baseY = o.y, w = o.w, h = o.h;
+    ctx.save();
+    ctx.translate(x, baseY - h);
+    ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 14;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#2a2a5a');
+    g.addColorStop(1, '#15153a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // 砖块缝
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(0,240,255,0.35)';
+    ctx.lineWidth = 1;
+    const bh = h / 3;
+    for (let r = 0; r < 3; r++) {
+      const y = r * bh;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      const off = (r % 2) * (w / 4);
+      ctx.beginPath(); ctx.moveTo(off + w / 4, y); ctx.lineTo(off + w / 4, y + bh); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(off + w * 0.75, y); ctx.lineTo(off + w * 0.75, y + bh); ctx.stroke();
+    }
+    // 顶部品红高光
+    ctx.strokeStyle = '#ff2e88'; ctx.lineWidth = 2;
+    ctx.shadowColor = '#ff2e88'; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w, 0); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(0,240,255,0.6)'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(0, 0, w, h);
+    ctx.restore();
+  }
+  // 汽车：霓虹跑车
+  function drawCar(o, p) {
+    const x = o.x, baseY = o.y, w = o.w, h = o.h;
+    ctx.save();
+    ctx.translate(x, baseY);
+    ctx.shadowColor = '#ff2e88'; ctx.shadowBlur = 16;
+    // 车身
+    const g = ctx.createLinearGradient(0, -h, 0, 0);
+    g.addColorStop(0, '#ff5fa8');
+    g.addColorStop(0.5, '#ff2e88');
+    g.addColorStop(1, '#7a0e3e');
+    ctx.fillStyle = g;
+    roundRect(ctx, 0, -h * 0.78, w, h * 0.78, h * 0.18);
+    ctx.fill();
+    // 车顶
+    ctx.beginPath();
+    ctx.moveTo(w * 0.24, -h * 0.78);
+    ctx.lineTo(w * 0.34, -h);
+    ctx.lineTo(w * 0.66, -h);
+    ctx.lineTo(w * 0.76, -h * 0.78);
+    ctx.closePath();
+    ctx.fill();
+    // 车窗
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(0,240,255,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.28, -h * 0.74);
+    ctx.lineTo(w * 0.36, -h * 0.94);
+    ctx.lineTo(w * 0.64, -h * 0.94);
+    ctx.lineTo(w * 0.72, -h * 0.74);
+    ctx.closePath();
+    ctx.fill();
+    // 车轮
+    ctx.fillStyle = '#0a0a1a';
+    ctx.strokeStyle = '#00f0ff'; ctx.lineWidth = 2;
+    const wr = h * 0.22;
+    for (const wx of [w * 0.22, w * 0.78]) {
+      ctx.beginPath(); ctx.arc(wx, -h * 0.05, wr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    // 大灯
+    ctx.fillStyle = '#fff7c2';
+    ctx.shadowColor = '#fff7c2'; ctx.shadowBlur = 8;
+    ctx.fillRect(w - h * 0.06, -h * 0.55, h * 0.06, h * 0.12);
+    ctx.restore();
+  }
+  // 指定图片资源障碍
+  function drawObImg(o, p) {
+    const x = o.x, baseY = o.y, w = o.w, h = o.h;
+    ctx.save();
+    ctx.shadowColor = '#b14aff'; ctx.shadowBlur = 14;
+    if (obImg4Ready) {
+      ctx.drawImage(obImg4, x, baseY - h, w, h);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(177,74,255,0.8)'; ctx.lineWidth = 2;
+      ctx.strokeRect(x, baseY - h, w, h);
+    } else {
+      const g = ctx.createLinearGradient(x, baseY - h, x, baseY);
+      g.addColorStop(0, '#b14aff'); g.addColorStop(1, '#4a0e7a');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, baseY - h, w, h);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#b14aff'; ctx.lineWidth = 2;
+      ctx.strokeRect(x, baseY - h, w, h);
+    }
+    ctx.restore();
+  }
+  function drawPlayer(time) {
+    // 程序化状态动画：待机/行走/跳跃/下蹲
+    let dh = playerH, dw = playerW;
+    let py = player.y;
+    let scaleX = 1, scaleY = 1, rot = 0;
+    const running = state === STATE.RUNNING;
+
+    if (player.ducking) {
+      // 下蹲：压扁
+      dh = playerH * 0.58;
+      dw = playerW * 1.18;
+      py = groundY - dh;
+      scaleY = 0.90; scaleX = 1.08;
+    } else if (running && player.onGround) {
+      // 行走：bob + 交替压缩（模拟步态）+ 轻微晃动
+      const t = player.runTime * 12;
+      py += Math.sin(t) * (H * 0.009);
+      scaleX = 1 + Math.sin(t) * 0.035;
+      scaleY = 1 - Math.sin(t) * 0.035;
+      rot = Math.sin(t) * 0.07;
+    } else if (!player.onGround) {
+      // 跳跃：squash & stretch + 旋转（上升拉伸后仰，下降压缩前倾）
+      const vyN = Math.max(-1, Math.min(1, player.vy / jumpV));
+      scaleY = 1 - vyN * 0.14;
+      scaleX = 1 + vyN * 0.09;
+      rot = vyN * 0.20;
+    } else if (state === STATE.READY) {
+      // 待机：呼吸缩放 + 轻微浮动
+      const t = time * 2.2;
+      scaleY = 1 + Math.sin(t) * 0.035;
+      scaleX = 1 - Math.sin(t) * 0.022;
+      py += Math.sin(t) * (H * 0.005);
+    }
+
+    const px = player.x;
+    // 地面阴影
+    const heightAboveGround = (groundY) - (py + dh);
+    const shAlpha = Math.max(0.05, 0.32 - heightAboveGround / (H * 0.5) * 0.25);
+    const shScale = Math.max(0.4, 1 - heightAboveGround / (H * 0.4));
+    ctx.save();
+    ctx.globalAlpha = shAlpha;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(px + dw * 0.5, groundY + 4, dw * 0.5 * shScale, H * 0.014 * shScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // 主角（带动画变换：以中心为锚点缩放/旋转）
+    ctx.save();
+    ctx.translate(px + dw * 0.5, py + dh * 0.5);
+    ctx.rotate(rot);
+    ctx.scale(scaleX, scaleY);
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 16;
+    if (imgReady) {
+      ctx.drawImage(playerImg, -dw * 0.5, -dh * 0.5, dw, dh);
+    } else {
+      // 回退：霓虹方块带表情（避免纯色方块）
+      ctx.fillStyle = '#1a1a4a';
+      roundRect(ctx, -dw * 0.5, -dh * 0.5, dw, dh, 8);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#00f0ff'; ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#00f0ff';
+      ctx.beginPath(); ctx.arc(-dw * 0.18, -dh * 0.12, dw * 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(dw * 0.18, -dh * 0.12, dw * 0.07, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // 高速速度线
+    if (running && speed > baseSpeed * 1.5) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0,240,255,0.18)';
+      ctx.lineWidth = 2;
+      const n = 4;
+      for (let i = 0; i < n; i++) {
+        const ly = (i / n) * groundY + (time * 600 % 60);
+        ctx.beginPath();
+        ctx.moveTo(W, ly);
+        ctx.lineTo(W - 60, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  function drawParticles() {
+    for (const p of particles) {
+      const a = Math.max(0, p.life / p.max);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.5 + a * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function render(time) {
+    const p = pal();
+    ctx.save();
+    // 屏幕震动
+    if (shakeTime > 0) {
+      const m = shakeMag * (shakeTime / 0.45);
+      ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
+    }
+    drawSky(p);
+    drawStars(time);
+    drawMountainLayer(mountainsFar, mtnFarOff, rgb(p.mtnFar), groundY);
+    drawMountainLayer(mountainsNear, mtnNearOff, rgb(p.mtnNear), groundY);
+    drawGround(p);
+    drawObstacles(p, time);
+    drawPlayer(time);
+    drawParticles();
+    ctx.restore();
+  }
+
+  // ---------- 主循环 ----------
+  let lastTime = performance.now();
+  function loop(now) {
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.05) dt = 0.05; // 钳制大跳变
+    update(dt);
+    render(now / 1000);
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 可见性：切后台暂停计时 ----------
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) lastTime = performance.now();
+  });
+
+  // ---------- 初始化 ----------
+  function init() {
+    resize();
+    computePhysics();
+    baseSpeed = Math.max(220, 0.6 * W);
+    speed = baseSpeed;
+    player.x = Math.max(W * 0.14, 60);
+    player.y = groundY - playerH;
+    planNextSpawn();
+    nextSpawn = W * 0.55;
+    // 隐藏加载层
+    setTimeout(() => $loader.classList.add('hide'), 250);
+    requestAnimationFrame(loop);
+  }
+
+  window.addEventListener('resize', () => {
+    resize();
+    computePhysics();
+    baseSpeed = Math.max(220, 0.6 * W);
+    if (state === STATE.RUNNING) speed = baseSpeed * (1 + Math.min(score / 2500, 1) * 1.3);
+    else speed = baseSpeed;
+    player.x = Math.max(W * 0.14, 60);
+    if (player.onGround) player.y = groundY - playerH;
+  });
+  window.addEventListener('orientationchange', () => setTimeout(() => {
+    resize(); computePhysics(); baseSpeed = Math.max(220, 0.6 * W);
+  }, 200));
+
+  // 等图片尝试加载后启动（不阻塞，最多等 1.5s）
+  let started = false;
+  function tryStart() {
+    if (started) return;
+    started = true;
+    init();
+  }
+  if (imgReady) tryStart();
+  else {
+    playerImg.addEventListener('load', tryStart);
+    playerImg.addEventListener('error', tryStart);
+    setTimeout(tryStart, 1500);
+  }
+})();
+</script>
+</body>
+</html>
